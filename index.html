@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SAM.gov RFP Explorer</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f5f5f3; color: #1a1a1a; min-height: 100vh; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  input, select { width: 100%; padding: 8px 10px; font-size: 13px; border: 1px solid #ddd; border-radius: 8px; background: #fff; color: #1a1a1a; outline: none; transition: border-color 0.15s; }
+  input:focus, select:focus { border-color: #3b82f6; }
+  button { padding: 8px 16px; font-size: 13px; font-family: inherit; border: 1px solid #ddd; border-radius: 8px; background: #fff; color: #1a1a1a; cursor: pointer; transition: background 0.12s, border-color 0.12s; display: inline-flex; align-items: center; gap: 5px; }
+  button:hover:not(:disabled) { background: #f0f0ee; border-color: #bbb; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button.primary { background: #1d4ed8; color: #fff; border-color: #1d4ed8; font-weight: 500; }
+  button.primary:hover:not(:disabled) { background: #1e40af; border-color: #1e40af; }
+  .card { background: #fff; border: 1px solid #e5e5e3; border-radius: 12px; padding: 1rem 1.25rem; }
+  .opp-card { background: #fff; border: 1px solid #e5e5e3; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 10px; transition: border-color 0.15s, box-shadow 0.15s; }
+  .opp-card:hover { border-color: #bbb; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+  .badge { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+  .tag { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: #f0f0ee; color: #555; border: 1px solid #e5e5e3; }
+  .meta { font-size: 12px; color: #666; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .meta i { font-size: 12px; vertical-align: -1px; margin-right: 2px; }
+  a { color: #1d4ed8; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
+  label { font-size: 11px; color: #666; display: block; margin-bottom: 4px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.03em; }
+  .error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 8px; padding: 10px 14px; font-size: 13px; line-height: 1.5; }
+  .empty { text-align: center; padding: 3rem 1rem; color: #888; font-size: 13px; }
+  .empty i { font-size: 30px; display: block; margin-bottom: 10px; }
+  .progress { height: 2px; background: #e5e5e3; border-radius: 2px; overflow: hidden; margin-top: 6px; }
+  .progress-bar { height: 100%; width: 35%; background: #1d4ed8; border-radius: 2px; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { 0%{transform:translateX(-100%)} 100%{transform:translateX(350%)} }
+  .pages { display: flex; justify-content: center; gap: 6px; margin-top: 1.5rem; }
+  .pages button { min-width: 32px; padding: 6px; }
+  .pages button.active { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; font-weight: 500; }
+  .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
+  .filters-row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid #f0f0ee; }
+  .result-meta { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 12px; color: #888; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useCallback } = React;
+const PER_PAGE = 10;
+const PROC_TYPES = [
+  {v:"",l:"All types"},{v:"o",l:"Solicitation"},{v:"p",l:"Pre-solicitation"},
+  {v:"k",l:"Combined Synopsis"},{v:"r",l:"Sources Sought"},{v:"s",l:"Special Notice"},
+  {v:"a",l:"Award Notice"},{v:"i",l:"Intent to Bundle"},{v:"j",l:"Justification"},
+];
+const SET_ASIDES = [
+  {v:"",l:"All set-asides"},{v:"SBA",l:"Small Business"},{v:"8A",l:"8(a)"},
+  {v:"HZC",l:"HUBZone"},{v:"WOSB",l:"Women-Owned (WOSB)"},{v:"EDWOSB",l:"EDWOSB"},
+  {v:"SDVOSBC",l:"SDVOSB"},{v:"VSB",l:"Veteran-Owned"},{v:"ISBEE",l:"Indian Small Business"},
+];
+const TYPE_COLORS = {
+  o:{bg:"#dbeafe",c:"#1e40af"},p:{bg:"#fef3c7",c:"#92400e"},k:{bg:"#d1fae5",c:"#065f46"},
+  r:{bg:"#fce7f3",c:"#9d174d"},s:{bg:"#ede9fe",c:"#5b21b6"},a:{bg:"#dcfce7",c:"#166534"},
+};
+function isoToSam(iso) { if (!iso) return ""; const [y,m,d]=iso.split("-"); return `${m}/${d}/${y}`; }
+function fmtDate(s) { if (!s) return null; const d=new Date(s); return isNaN(d)?s:d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}); }
+function typeLabel(v) { return PROC_TYPES.find(t=>t.v===v)?.l||v||"Opportunity"; }
+function defaultFrom() { const d=new Date(); d.setDate(d.getDate()-30); return `${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getDate()).padStart(2,"0")}/${d.getFullYear()}`; }
+function defaultTo() { const d=new Date(); return `${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getDate()).padStart(2,"0")}/${d.getFullYear()}`; }
+
+function DueBadge({deadline}) {
+  if (!deadline) return null;
+  const days=Math.ceil((new Date(deadline)-Date.now())/86400000);
+  if (days<0) return null;
+  return <span className="badge" style={{background:days<=7?"#fee2e2":"#dcfce7",color:days<=7?"#991b1b":"#166534"}}>Due in {days}d</span>;
+}
+
+function OppCard({opp}) {
+  const [exp,setExp]=useState(false);
+  const tc=TYPE_COLORS[opp.type]||{bg:"#f3f4f6",c:"#374151"};
+  const desc=opp.description?.replace(/<[^>]+>/g,"").replace(/&amp;/g,"&").replace(/&nbsp;/g," ").trim();
+  return (
+    <div className="opp-card">
+      <div style={{marginBottom:6}}>
+        <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:4}}>
+          <span className="badge" style={{background:tc.bg,color:tc.c}}>{typeLabel(opp.type)}</span>
+          <DueBadge deadline={opp.responseDeadLine}/>
+          {opp.typeOfSetAside&&opp.typeOfSetAside!=="N/A"&&opp.typeOfSetAside!=="None"&&<span className="tag">{opp.typeOfSetAside}</span>}
+        </div>
+        <div style={{fontSize:14,fontWeight:600,lineHeight:1.4,marginBottom:2}}>{opp.title||"Untitled Opportunity"}</div>
+        <div style={{fontSize:12,color:"#888"}}>{[opp.department,opp.subtierName].filter(Boolean).join(" · ")}</div>
+      </div>
+      <div className="meta" style={{marginBottom:8}}>
+        {opp.naicsCode&&<span><i className="ti ti-tag"/>NAICS {opp.naicsCode}</span>}
+        {opp.solicitationNumber&&<span><i className="ti ti-file-description"/>{opp.solicitationNumber}</span>}
+        {opp.postedDate&&<span><i className="ti ti-calendar"/>Posted {fmtDate(opp.postedDate)}</span>}
+        {opp.responseDeadLine&&<span><i className="ti ti-clock"/>Due {fmtDate(opp.responseDeadLine)}</span>}
+        {opp.placeOfPerformance?.state?.name&&<span><i className="ti ti-map-pin"/>{opp.placeOfPerformance.city?.name?`${opp.placeOfPerformance.city.name}, `:""}{opp.placeOfPerformance.state.name}</span>}
+      </div>
+      {desc&&(
+        <div style={{marginBottom:8}}>
+          <p style={{fontSize:12,color:"#555",lineHeight:1.6,...(exp?{}:{display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"})}}>{desc}</p>
+          {desc.length>160&&<button style={{fontSize:11,padding:"2px 0",border:"none",background:"none",color:"#1d4ed8",cursor:"pointer",marginTop:2}} onClick={()=>setExp(v=>!v)}>{exp?"Show less":"Show more"}</button>}
+        </div>
+      )}
+      <div style={{display:"flex",justifyContent:"flex-end"}}>
+        <a href={`https://sam.gov/opp/${opp.noticeId}/view`} target="_blank" rel="noreferrer" style={{fontSize:12,display:"flex",alignItems:"center",gap:3}}>
+          View on SAM.gov <i className="ti ti-external-link" style={{fontSize:12}}/>
+        </a>
+      </div>
+    </div>
+  );
+}
+
+function Pages({page,total,onPage}) {
+  const start=Math.max(0,Math.min(page-2,total-5));
+  const range=Array.from({length:Math.min(5,total)},(_,i)=>start+i);
+  return (
+    <div className="pages">
+      <button onClick={()=>onPage(page-1)} disabled={page===0}><i className="ti ti-arrow-left"/></button>
+      {range.map(p=><button key={p} className={p===page?"active":""} onClick={()=>onPage(p)}>{p+1}</button>)}
+      <button onClick={()=>onPage(page+1)} disabled={page>=total-1}><i className="ti ti-arrow-right"/></button>
+    </div>
+  );
+}
+
+function App() {
+  const [f,setFilters]=useState({q:"",ncode:"",ptype:"",setAside:"",postedFrom:"",postedTo:""});
+  const [results,setResults]=useState(null);
+  const [total,setTotal]=useState(0);
+  const [page,setPage]=useState(0);
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState("");
+
+  const search=useCallback(async(filters,offset)=>{
+    setLoading(true); setError("");
+    try {
+      const p=new URLSearchParams({
+        limit:PER_PAGE,offset,
+        postedFrom:isoToSam(filters.postedFrom)||defaultFrom(),
+        postedTo:isoToSam(filters.postedTo)||defaultTo(),
+      });
+      if(filters.q) p.set("q",filters.q);
+      if(filters.ncode) p.set("ncode",filters.ncode);
+      if(filters.ptype) p.set("ptype",filters.ptype);
+      if(filters.setAside) p.set("typeOfSetAside",filters.setAside);
+      const res=await fetch(`/sam?${p}`);
+      if(!res.ok) throw new Error(`SAM.gov returned error ${res.status}. Check that your API key is set correctly in Railway.`);
+      const data=await res.json();
+      if(data.error) throw new Error(data.error);
+      setResults(data.opportunitiesData||[]);
+      setTotal(data.totalRecords||0);
+    } catch(e) {
+      setError(e.message);
+      setResults([]);
+    } finally { setLoading(false); }
+  },[]);
+
+  const doSearch=()=>{ setPage(0); search(f,0); };
+  const onPage=(pg)=>{ setPage(pg); search(f,pg*PER_PAGE); window.scrollTo(0,0); };
+  const sf=(k,v)=>setFilters(prev=>({...prev,[k]:v}));
+  const totalPages=Math.ceil(total/PER_PAGE);
+
+  return (
+    <div className="wrap">
+      <div className="header">
+        <div style={{display:"flex",alignItems:"center",gap:8}}>
+          <i className="ti ti-building-bank" style={{fontSize:22,color:"#1d4ed8"}}/>
+          <div>
+            <div style={{fontSize:20,fontWeight:600}}>SAM.gov RFP Explorer</div>
+            <div style={{fontSize:12,color:"#888",marginTop:1}}>Federal contract opportunities</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="card" style={{marginBottom:"1.25rem"}}>
+        <div className="grid">
+          <div>
+            <label>Keyword / title</label>
+            <input value={f.q} placeholder="e.g. cybersecurity, cloud…" onChange={e=>sf("q",e.target.value)} onKeyDown={e=>e.key==="Enter"&&doSearch()}/>
+          </div>
+          <div>
+            <label>NAICS code</label>
+            <input value={f.ncode} placeholder="e.g. 541512" onChange={e=>sf("ncode",e.target.value)} onKeyDown={e=>e.key==="Enter"&&doSearch()}/>
+          </div>
+          <div>
+            <label>Opportunity type</label>
+            <select value={f.ptype} onChange={e=>sf("ptype",e.target.value)}>
+              {PROC_TYPES.map(t=><option key={t.v} value={t.v}>{t.l}</option>)}
+            </select>
+          </div>
+          <div>
+            <label>Set-aside</label>
+            <select value={f.setAside} onChange={e=>sf("setAside",e.target.value)}>
+              {SET_ASIDES.map(s=><option key={s.v} value={s.v}>{s.l}</option>)}
+            </select>
+          </div>
+          <div>
+            <label>Posted from</label>
+            <input type="date" value={f.postedFrom} onChange={e=>sf("postedFrom",e.target.value)}/>
+          </div>
+          <div>
+            <label>Posted to</label>
+            <input type="date" value={f.postedTo} onChange={e=>sf("postedTo",e.target.value)}/>
+          </div>
+        </div>
+        <div className="filters-row">
+          <button onClick={()=>setFilters({q:"",ncode:"",ptype:"",setAside:"",postedFrom:"",postedTo:""})}>Clear filters</button>
+          <button className="primary" onClick={doSearch}><i className="ti ti-search"/>Search opportunities</button>
+        </div>
+      </div>
+
+      {error&&<div className="error" style={{marginBottom:12}}><i className="ti ti-alert-triangle" style={{verticalAlign:-2,marginRight:6}}/>{error}</div>}
+
+      {loading&&(
+        <div className="empty">
+          <div>Fetching from SAM.gov…</div>
+          <div className="progress" style={{maxWidth:200,margin:"10px auto 0"}}><div className="progress-bar"/></div>
+        </div>
+      )}
+
+      {!loading&&results?.length>0&&(
+        <>
+          <div className="result-meta">
+            <span><strong>{total.toLocaleString()}</strong> opportunities · showing {page*PER_PAGE+1}–{Math.min((page+1)*PER_PAGE,total)}</span>
+            <span>Page {page+1} of {totalPages}</span>
+          </div>
+          {results.map((o,i)=><OppCard key={o.noticeId||i} opp={o}/>)}
+          {totalPages>1&&<Pages page={page} total={totalPages} onPage={onPage}/>}
+        </>
+      )}
+
+      {!loading&&results?.length===0&&!error&&(
+        <div className="empty"><i className="ti ti-file-search"/>No opportunities found. Try broadening your search or adjusting the date range.</div>
+      )}
+
+      {!loading&&results===null&&!error&&(
+        <div className="empty"><i className="ti ti-building-bank"/>Set your filters and click Search to find opportunities.</div>
+      )}
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
