@@ -38,9 +38,12 @@
   .pages button { min-width: 32px; padding: 6px; }
   .pages button.active { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; font-weight: 500; }
   .filters-row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid #f0f0ee; gap: 8px; flex-wrap: wrap; }
-  .result-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px; flex-wrap: wrap; }
+  .result-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 12px; color: #888; }
   .meta { font-size: 12px; color: #666; display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .meta i { font-size: 12px; vertical-align: -1px; margin-right: 2px; }
+  .sort-row { display: flex; align-items: center; gap: 8px; padding: 10px 0 0; margin-top: 10px; border-top: 1px solid #f0f0ee; }
+  .sort-row label { margin: 0; white-space: nowrap; }
+  .sort-row select { width: auto; flex: 1; }
 </style>
 </head>
 <body>
@@ -60,10 +63,10 @@ const SET_ASIDES = [
   {v:"SDVOSBC",l:"SDVOSB"},{v:"VSB",l:"Veteran-Owned"},{v:"ISBEE",l:"Indian Small Business"},
 ];
 const SORT_OPTIONS = [
-  {v:"posted_desc", l:"Newest posted"},
-  {v:"posted_asc",  l:"Oldest posted"},
-  {v:"due_asc",     l:"Due date (soonest first)"},
-  {v:"due_desc",    l:"Due date (latest first)"},
+  {v:"posted_desc", l:"Newest posted first"},
+  {v:"posted_asc",  l:"Oldest posted first"},
+  {v:"due_asc",     l:"Due date — soonest first"},
+  {v:"due_desc",    l:"Due date — latest first"},
 ];
 const TYPE_COLORS = {
   o:{bg:"#dbeafe",c:"#1e40af"},p:{bg:"#fef3c7",c:"#92400e"},k:{bg:"#d1fae5",c:"#065f46"},
@@ -76,47 +79,44 @@ function typeLabel(v) { return PROC_TYPES.find(t=>t.v===v)?.l||v||"Opportunity";
 function defaultFrom() { const d=new Date(); d.setDate(d.getDate()-30); return `${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getDate()).padStart(2,"0")}/${d.getFullYear()}`; }
 function defaultTo() { const d=new Date(); return `${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getDate()).padStart(2,"0")}/${d.getFullYear()}`; }
 
-function sortResults(results, sortKey) {
-  const arr = [...results];
-  switch (sortKey) {
-    case "posted_asc":  return arr.sort((a,b) => new Date(a.postedDate||0) - new Date(b.postedDate||0));
-    case "posted_desc": return arr.sort((a,b) => new Date(b.postedDate||0) - new Date(a.postedDate||0));
-    case "due_asc":
-      return arr.sort((a,b) => {
-        if (!a.responseDeadLine && !b.responseDeadLine) return 0;
-        if (!a.responseDeadLine) return 1;
-        if (!b.responseDeadLine) return -1;
-        return new Date(a.responseDeadLine) - new Date(b.responseDeadLine);
-      });
-    case "due_desc":
-      return arr.sort((a,b) => {
-        if (!a.responseDeadLine && !b.responseDeadLine) return 0;
-        if (!a.responseDeadLine) return 1;
-        if (!b.responseDeadLine) return -1;
-        return new Date(b.responseDeadLine) - new Date(a.responseDeadLine);
-      });
-    default: return arr;
-  }
+function sortResults(list, key) {
+  const arr = [...list];
+  if (key === "posted_asc")  return arr.sort((a,b) => new Date(a.postedDate||0) - new Date(b.postedDate||0));
+  if (key === "posted_desc") return arr.sort((a,b) => new Date(b.postedDate||0) - new Date(a.postedDate||0));
+  if (key === "due_asc")     return arr.sort((a,b) => {
+    if (!a.responseDeadLine && !b.responseDeadLine) return 0;
+    if (!a.responseDeadLine) return 1;
+    if (!b.responseDeadLine) return -1;
+    return new Date(a.responseDeadLine) - new Date(b.responseDeadLine);
+  });
+  if (key === "due_desc")    return arr.sort((a,b) => {
+    if (!a.responseDeadLine && !b.responseDeadLine) return 0;
+    if (!a.responseDeadLine) return 1;
+    if (!b.responseDeadLine) return -1;
+    return new Date(b.responseDeadLine) - new Date(a.responseDeadLine);
+  });
+  return arr;
 }
 
 function DueBadge({deadline}) {
   if (!deadline) return null;
-  const days=Math.ceil((new Date(deadline)-Date.now())/86400000);
-  if (days<0) return <span className="badge" style={{background:"#f3f4f6",color:"#6b7280"}}>Closed</span>;
+  const days = Math.ceil((new Date(deadline) - Date.now()) / 86400000);
+  if (days < 0) return <span className="badge" style={{background:"#f3f4f6",color:"#6b7280"}}>Closed</span>;
   return <span className="badge" style={{background:days<=7?"#fee2e2":"#dcfce7",color:days<=7?"#991b1b":"#166534"}}>Due in {days}d</span>;
 }
 
 function OppCard({opp}) {
-  const [exp,setExp]=useState(false);
-  const tc=TYPE_COLORS[opp.type]||{bg:"#f3f4f6",c:"#374151"};
-  const desc=opp.description?.replace(/<[^>]+>/g,"").replace(/&amp;/g,"&").replace(/&nbsp;/g," ").trim();
+  const [exp, setExp] = useState(false);
+  const tc = TYPE_COLORS[opp.type] || {bg:"#f3f4f6",c:"#374151"};
+  const desc = opp.description?.replace(/<[^>]+>/g,"").replace(/&amp;/g,"&").replace(/&nbsp;/g," ").trim();
   return (
     <div className="opp-card">
       <div style={{marginBottom:6}}>
         <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:4}}>
           <span className="badge" style={{background:tc.bg,color:tc.c}}>{typeLabel(opp.type)}</span>
           <DueBadge deadline={opp.responseDeadLine}/>
-          {opp.typeOfSetAside&&opp.typeOfSetAside!=="N/A"&&opp.typeOfSetAside!=="None"&&<span className="tag">{opp.typeOfSetAside}</span>}
+          {opp.typeOfSetAside&&opp.typeOfSetAside!=="N/A"&&opp.typeOfSetAside!=="None"&&
+            <span className="tag">{opp.typeOfSetAside}</span>}
         </div>
         <div style={{fontSize:14,fontWeight:600,lineHeight:1.4,marginBottom:2}}>{opp.title||"Untitled Opportunity"}</div>
         <div style={{fontSize:12,color:"#888"}}>{[opp.department,opp.subtierName].filter(Boolean).join(" · ")}</div>
@@ -126,16 +126,23 @@ function OppCard({opp}) {
         {opp.solicitationNumber&&<span><i className="ti ti-file-description"/>{opp.solicitationNumber}</span>}
         {opp.postedDate&&<span><i className="ti ti-calendar"/>Posted {fmtDate(opp.postedDate)}</span>}
         {opp.responseDeadLine&&<span><i className="ti ti-clock"/>Due {fmtDate(opp.responseDeadLine)}</span>}
-        {opp.placeOfPerformance?.state?.name&&<span><i className="ti ti-map-pin"/>{opp.placeOfPerformance.city?.name?`${opp.placeOfPerformance.city.name}, `:""}{opp.placeOfPerformance.state.name}</span>}
+        {opp.placeOfPerformance?.state?.name&&
+          <span><i className="ti ti-map-pin"/>
+            {opp.placeOfPerformance.city?.name?`${opp.placeOfPerformance.city.name}, `:""}
+            {opp.placeOfPerformance.state.name}
+          </span>}
       </div>
       {desc&&(
         <div style={{marginBottom:8}}>
           <p style={{fontSize:12,color:"#555",lineHeight:1.6,...(exp?{}:{display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"})}}>{desc}</p>
-          {desc.length>160&&<button style={{fontSize:11,padding:"2px 0",border:"none",background:"none",color:"#1d4ed8",cursor:"pointer",marginTop:2}} onClick={()=>setExp(v=>!v)}>{exp?"Show less":"Show more"}</button>}
+          {desc.length>160&&
+            <button style={{fontSize:11,padding:"2px 0",border:"none",background:"none",color:"#1d4ed8",cursor:"pointer",marginTop:2}}
+              onClick={()=>setExp(v=>!v)}>{exp?"Show less":"Show more"}</button>}
         </div>
       )}
       <div style={{display:"flex",justifyContent:"flex-end"}}>
-        <a href={`https://sam.gov/opp/${opp.noticeId}/view`} target="_blank" rel="noreferrer" style={{fontSize:12,display:"flex",alignItems:"center",gap:3}}>
+        <a href={`https://sam.gov/opp/${opp.noticeId}/view`} target="_blank" rel="noreferrer"
+          style={{fontSize:12,display:"flex",alignItems:"center",gap:3}}>
           View on SAM.gov <i className="ti ti-external-link" style={{fontSize:12}}/>
         </a>
       </div>
@@ -143,79 +150,86 @@ function OppCard({opp}) {
   );
 }
 
-function Pages({page,total,onPage}) {
-  const start=Math.max(0,Math.min(page-2,total-5));
-  const range=Array.from({length:Math.min(5,total)},(_,i)=>start+i);
+function Pages({page, total, onPage}) {
+  const start = Math.max(0, Math.min(page-2, total-5));
+  const range = Array.from({length:Math.min(5,total)}, (_,i) => start+i);
   return (
     <div className="pages">
       <button onClick={()=>onPage(page-1)} disabled={page===0}><i className="ti ti-arrow-left"/></button>
-      {range.map(p=><button key={p} className={p===page?"active":""} onClick={()=>onPage(p)}>{p+1}</button>)}
+      {range.map(p=>(
+        <button key={p} className={p===page?"active":""} onClick={()=>onPage(p)}>{p+1}</button>
+      ))}
       <button onClick={()=>onPage(page+1)} disabled={page>=total-1}><i className="ti ti-arrow-right"/></button>
     </div>
   );
 }
 
 function App() {
-  const [f,setFilters]=useState({q:"",ncode:"",ptype:"",setAside:"",postedFrom:"",postedTo:""});
-  const [sortKey,setSortKey]=useState("posted_desc");
-  const [rawResults,setRawResults]=useState(null);
-  const [total,setTotal]=useState(0);
-  const [page,setPage]=useState(0);
-  const [loading,setLoading]=useState(false);
-  const [error,setError]=useState("");
+  const [f, setFilters] = useState({q:"",ncode:"",ptype:"",setAside:"",postedFrom:"",postedTo:""});
+  const [sortKey, setSortKey] = useState("posted_desc");
+  const [rawResults, setRawResults] = useState(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const results = useMemo(() => rawResults ? sortResults(rawResults, sortKey) : null, [rawResults, sortKey]);
+  const results = useMemo(
+    () => rawResults ? sortResults(rawResults, sortKey) : null,
+    [rawResults, sortKey]
+  );
 
-  const search=useCallback(async(filters,offset)=>{
+  const search = useCallback(async (filters, offset) => {
     setLoading(true); setError("");
     try {
-      const p=new URLSearchParams({
-        limit:PER_PAGE,offset,
-        postedFrom:isoToSam(filters.postedFrom)||defaultFrom(),
-        postedTo:isoToSam(filters.postedTo)||defaultTo(),
+      const p = new URLSearchParams({
+        limit: PER_PAGE, offset,
+        postedFrom: isoToSam(filters.postedFrom) || defaultFrom(),
+        postedTo:   isoToSam(filters.postedTo)   || defaultTo(),
       });
-      if(filters.q) p.set("q",filters.q);
-      if(filters.ncode) p.set("ncode",filters.ncode);
-      if(filters.ptype) p.set("ptype",filters.ptype);
-      if(filters.setAside) p.set("typeOfSetAside",filters.setAside);
-      const res=await fetch(`/sam?${p}`);
-      if(!res.ok) throw new Error(`SAM.gov returned error ${res.status}. Check that your API key is set correctly in Railway.`);
-      const data=await res.json();
-      if(data.error) throw new Error(data.error);
-      setRawResults(data.opportunitiesData||[]);
-      setTotal(data.totalRecords||0);
+      if (filters.q)        p.set("q", filters.q);
+      if (filters.ncode)    p.set("ncode", filters.ncode);
+      if (filters.ptype)    p.set("ptype", filters.ptype);
+      if (filters.setAside) p.set("typeOfSetAside", filters.setAside);
+
+      const res = await fetch(`/sam?${p}`);
+      if (!res.ok) throw new Error(`SAM.gov returned error ${res.status}. Check that your API key is set correctly in Railway.`);
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      setRawResults(data.opportunitiesData || []);
+      setTotal(data.totalRecords || 0);
     } catch(e) {
       setError(e.message);
       setRawResults([]);
     } finally { setLoading(false); }
-  },[]);
+  }, []);
 
-  const doSearch=()=>{ setPage(0); search(f,0); };
-  const onPage=(pg)=>{ setPage(pg); search(f,pg*PER_PAGE); window.scrollTo(0,0); };
-  const sf=(k,v)=>setFilters(prev=>({...prev,[k]:v}));
-  const totalPages=Math.ceil(total/PER_PAGE);
+  const doSearch  = () => { setPage(0); search(f, 0); };
+  const onPage    = (pg) => { setPage(pg); search(f, pg * PER_PAGE); window.scrollTo(0,0); };
+  const sf        = (k, v) => setFilters(prev => ({...prev, [k]: v}));
+  const totalPages = Math.ceil(total / PER_PAGE);
 
   return (
     <div className="wrap">
-      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:"1.5rem",flexWrap:"wrap",gap:10}}>
-        <div style={{display:"flex",alignItems:"center",gap:8}}>
-          <i className="ti ti-building-bank" style={{fontSize:22,color:"#1d4ed8"}}/>
-          <div>
-            <div style={{fontSize:20,fontWeight:600}}>SAM.gov RFP Explorer</div>
-            <div style={{fontSize:12,color:"#888",marginTop:1}}>Federal contract opportunities · daily reports at 7am ET</div>
-          </div>
+      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:"1.5rem"}}>
+        <i className="ti ti-building-bank" style={{fontSize:22,color:"#1d4ed8"}}/>
+        <div>
+          <div style={{fontSize:20,fontWeight:600}}>SAM.gov RFP Explorer</div>
+          <div style={{fontSize:12,color:"#888",marginTop:1}}>Federal contract opportunities · daily reports at 7am ET</div>
         </div>
       </div>
 
+      {/* ── Filter card ── */}
       <div className="card" style={{marginBottom:"1.25rem"}}>
         <div className="grid">
           <div>
             <label>Keyword / title</label>
-            <input value={f.q} placeholder="e.g. construction management…" onChange={e=>sf("q",e.target.value)} onKeyDown={e=>e.key==="Enter"&&doSearch()}/>
+            <input value={f.q} placeholder="e.g. construction management…"
+              onChange={e=>sf("q",e.target.value)} onKeyDown={e=>e.key==="Enter"&&doSearch()}/>
           </div>
           <div>
             <label>NAICS code</label>
-            <input value={f.ncode} placeholder="e.g. 236220" onChange={e=>sf("ncode",e.target.value)} onKeyDown={e=>e.key==="Enter"&&doSearch()}/>
+            <input value={f.ncode} placeholder="e.g. 236220"
+              onChange={e=>sf("ncode",e.target.value)} onKeyDown={e=>e.key==="Enter"&&doSearch()}/>
           </div>
           <div>
             <label>Opportunity type</label>
@@ -238,49 +252,73 @@ function App() {
             <input type="date" value={f.postedTo} onChange={e=>sf("postedTo",e.target.value)}/>
           </div>
         </div>
+
+        {/* ── Sort — always visible ── */}
+        <div className="sort-row">
+          <label><i className="ti ti-arrows-sort" style={{fontSize:12,verticalAlign:-1,marginRight:4}}/>Sort by</label>
+          <select value={sortKey} onChange={e=>setSortKey(e.target.value)}>
+            {SORT_OPTIONS.map(o=><option key={o.v} value={o.v}>{o.l}</option>)}
+          </select>
+        </div>
+
         <div className="filters-row">
-          <button onClick={()=>setFilters({q:"",ncode:"",ptype:"",setAside:"",postedFrom:"",postedTo:""})}>Clear filters</button>
-          <button className="primary" onClick={doSearch}><i className="ti ti-search"/>Search opportunities</button>
+          <button onClick={()=>setFilters({q:"",ncode:"",ptype:"",setAside:"",postedFrom:"",postedTo:""})}>
+            Clear filters
+          </button>
+          <button className="primary" onClick={doSearch}>
+            <i className="ti ti-search"/>Search opportunities
+          </button>
         </div>
       </div>
 
-      {error&&<div className="error" style={{marginBottom:12}}><i className="ti ti-alert-triangle" style={{verticalAlign:-2,marginRight:6}}/>{error}</div>}
+      {/* ── Error ── */}
+      {error && (
+        <div className="error" style={{marginBottom:12}}>
+          <i className="ti ti-alert-triangle" style={{verticalAlign:-2,marginRight:6}}/>{error}
+        </div>
+      )}
 
-      {loading&&(
+      {/* ── Loading ── */}
+      {loading && (
         <div className="empty">
           <div>Fetching from SAM.gov…</div>
           <div className="progress" style={{maxWidth:200,margin:"10px auto 0"}}><div className="progress-bar"/></div>
         </div>
       )}
 
-      {!loading&&results?.length>0&&(
+      {/* ── Results ── */}
+      {!loading && results?.length > 0 && (
         <>
-          <div className="result-bar">
-            <span style={{fontSize:12,color:"#888"}}>
+          <div className="result-meta">
+            <span>
               <strong style={{color:"#1a1a1a"}}>{total.toLocaleString()}</strong> opportunities · showing {page*PER_PAGE+1}–{Math.min((page+1)*PER_PAGE,total)}
             </span>
-            <div style={{display:"flex",alignItems:"center",gap:6}}>
-              <i className="ti ti-arrows-sort" style={{fontSize:13,color:"#888"}}/>
-              <select value={sortKey} onChange={e=>setSortKey(e.target.value)} style={{width:"auto",fontSize:12,padding:"5px 8px"}}>
-                {SORT_OPTIONS.map(o=><option key={o.v} value={o.v}>{o.l}</option>)}
-              </select>
-            </div>
+            <span>Page {page+1} of {totalPages}</span>
           </div>
-          {results.map((o,i)=><OppCard key={o.noticeId||i} opp={o}/>)}
-          {totalPages>1&&<Pages page={page} total={totalPages} onPage={onPage}/>}
+          {results.map((o,i) => <OppCard key={o.noticeId||i} opp={o}/>)}
+          {totalPages > 1 && <Pages page={page} total={totalPages} onPage={onPage}/>}
         </>
       )}
 
-      {!loading&&results?.length===0&&!error&&(
-        <div className="empty"><i className="ti ti-file-search"/>No opportunities found. Try broadening your search or adjusting the date range.</div>
+      {/* ── Empty ── */}
+      {!loading && results?.length === 0 && !error && (
+        <div className="empty">
+          <i className="ti ti-file-search"/>
+          No opportunities found. Try broadening your search or adjusting the date range.
+        </div>
       )}
 
-      {!loading&&results===null&&!error&&(
-        <div className="empty"><i className="ti ti-building-bank"/>Set your filters and click Search to find opportunities.</div>
+      {/* ── Initial state ── */}
+      {!loading && results === null && !error && (
+        <div className="empty">
+          <i className="ti ti-building-bank"/>
+          Set your filters and click Search to find opportunities.
+        </div>
       )}
     </div>
   );
 }
+
 ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
 </script>
 </body>
