@@ -1,10 +1,14 @@
 {
   "name": "sam-rfp-explorer",
   "version": "1.0.0",
-  "description": "SAM.gov RFP opportunity browser",
+  "description": "SAM.gov RFP opportunity browser with daily reports",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
+  },
+  "dependencies": {
+    "node-cron": "^3.0.3",
+    "nodemailer": "^6.9.9"
   },
   "engines": {
     "node": ">=18"

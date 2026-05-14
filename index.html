@@ -24,8 +24,6 @@
   .opp-card:hover { border-color: #bbb; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
   .badge { font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
   .tag { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: #f0f0ee; color: #555; border: 1px solid #e5e5e3; }
-  .meta { font-size: 12px; color: #666; display: flex; flex-wrap: wrap; gap: 4px 14px; }
-  .meta i { font-size: 12px; vertical-align: -1px; margin-right: 2px; }
   a { color: #1d4ed8; text-decoration: none; }
   a:hover { text-decoration: underline; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
@@ -39,16 +37,18 @@
   .pages { display: flex; justify-content: center; gap: 6px; margin-top: 1.5rem; }
   .pages button { min-width: 32px; padding: 6px; }
   .pages button.active { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; font-weight: 500; }
-  .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
-  .filters-row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid #f0f0ee; }
-  .result-meta { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 12px; color: #888; }
+  .filters-row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid #f0f0ee; gap: 8px; flex-wrap: wrap; }
+  .result-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px; flex-wrap: wrap; }
+  .meta { font-size: 12px; color: #666; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .meta i { font-size: 12px; vertical-align: -1px; margin-right: 2px; }
 </style>
 </head>
 <body>
 <div id="root"></div>
 <script type="text/babel">
-const { useState, useCallback } = React;
+const { useState, useCallback, useMemo } = React;
 const PER_PAGE = 10;
+
 const PROC_TYPES = [
   {v:"",l:"All types"},{v:"o",l:"Solicitation"},{v:"p",l:"Pre-solicitation"},
   {v:"k",l:"Combined Synopsis"},{v:"r",l:"Sources Sought"},{v:"s",l:"Special Notice"},
@@ -59,20 +59,50 @@ const SET_ASIDES = [
   {v:"HZC",l:"HUBZone"},{v:"WOSB",l:"Women-Owned (WOSB)"},{v:"EDWOSB",l:"EDWOSB"},
   {v:"SDVOSBC",l:"SDVOSB"},{v:"VSB",l:"Veteran-Owned"},{v:"ISBEE",l:"Indian Small Business"},
 ];
+const SORT_OPTIONS = [
+  {v:"posted_desc", l:"Newest posted"},
+  {v:"posted_asc",  l:"Oldest posted"},
+  {v:"due_asc",     l:"Due date (soonest first)"},
+  {v:"due_desc",    l:"Due date (latest first)"},
+];
 const TYPE_COLORS = {
   o:{bg:"#dbeafe",c:"#1e40af"},p:{bg:"#fef3c7",c:"#92400e"},k:{bg:"#d1fae5",c:"#065f46"},
   r:{bg:"#fce7f3",c:"#9d174d"},s:{bg:"#ede9fe",c:"#5b21b6"},a:{bg:"#dcfce7",c:"#166534"},
 };
+
 function isoToSam(iso) { if (!iso) return ""; const [y,m,d]=iso.split("-"); return `${m}/${d}/${y}`; }
 function fmtDate(s) { if (!s) return null; const d=new Date(s); return isNaN(d)?s:d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}); }
 function typeLabel(v) { return PROC_TYPES.find(t=>t.v===v)?.l||v||"Opportunity"; }
 function defaultFrom() { const d=new Date(); d.setDate(d.getDate()-30); return `${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getDate()).padStart(2,"0")}/${d.getFullYear()}`; }
 function defaultTo() { const d=new Date(); return `${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getDate()).padStart(2,"0")}/${d.getFullYear()}`; }
 
+function sortResults(results, sortKey) {
+  const arr = [...results];
+  switch (sortKey) {
+    case "posted_asc":  return arr.sort((a,b) => new Date(a.postedDate||0) - new Date(b.postedDate||0));
+    case "posted_desc": return arr.sort((a,b) => new Date(b.postedDate||0) - new Date(a.postedDate||0));
+    case "due_asc":
+      return arr.sort((a,b) => {
+        if (!a.responseDeadLine && !b.responseDeadLine) return 0;
+        if (!a.responseDeadLine) return 1;
+        if (!b.responseDeadLine) return -1;
+        return new Date(a.responseDeadLine) - new Date(b.responseDeadLine);
+      });
+    case "due_desc":
+      return arr.sort((a,b) => {
+        if (!a.responseDeadLine && !b.responseDeadLine) return 0;
+        if (!a.responseDeadLine) return 1;
+        if (!b.responseDeadLine) return -1;
+        return new Date(b.responseDeadLine) - new Date(a.responseDeadLine);
+      });
+    default: return arr;
+  }
+}
+
 function DueBadge({deadline}) {
   if (!deadline) return null;
   const days=Math.ceil((new Date(deadline)-Date.now())/86400000);
-  if (days<0) return null;
+  if (days<0) return <span className="badge" style={{background:"#f3f4f6",color:"#6b7280"}}>Closed</span>;
   return <span className="badge" style={{background:days<=7?"#fee2e2":"#dcfce7",color:days<=7?"#991b1b":"#166534"}}>Due in {days}d</span>;
 }
 
@@ -127,11 +157,14 @@ function Pages({page,total,onPage}) {
 
 function App() {
   const [f,setFilters]=useState({q:"",ncode:"",ptype:"",setAside:"",postedFrom:"",postedTo:""});
-  const [results,setResults]=useState(null);
+  const [sortKey,setSortKey]=useState("posted_desc");
+  const [rawResults,setRawResults]=useState(null);
   const [total,setTotal]=useState(0);
   const [page,setPage]=useState(0);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
+
+  const results = useMemo(() => rawResults ? sortResults(rawResults, sortKey) : null, [rawResults, sortKey]);
 
   const search=useCallback(async(filters,offset)=>{
     setLoading(true); setError("");
@@ -149,11 +182,11 @@ function App() {
       if(!res.ok) throw new Error(`SAM.gov returned error ${res.status}. Check that your API key is set correctly in Railway.`);
       const data=await res.json();
       if(data.error) throw new Error(data.error);
-      setResults(data.opportunitiesData||[]);
+      setRawResults(data.opportunitiesData||[]);
       setTotal(data.totalRecords||0);
     } catch(e) {
       setError(e.message);
-      setResults([]);
+      setRawResults([]);
     } finally { setLoading(false); }
   },[]);
 
@@ -164,12 +197,12 @@ function App() {
 
   return (
     <div className="wrap">
-      <div className="header">
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:"1.5rem",flexWrap:"wrap",gap:10}}>
         <div style={{display:"flex",alignItems:"center",gap:8}}>
           <i className="ti ti-building-bank" style={{fontSize:22,color:"#1d4ed8"}}/>
           <div>
             <div style={{fontSize:20,fontWeight:600}}>SAM.gov RFP Explorer</div>
-            <div style={{fontSize:12,color:"#888",marginTop:1}}>Federal contract opportunities</div>
+            <div style={{fontSize:12,color:"#888",marginTop:1}}>Federal contract opportunities · daily reports at 7am ET</div>
           </div>
         </div>
       </div>
@@ -178,11 +211,11 @@ function App() {
         <div className="grid">
           <div>
             <label>Keyword / title</label>
-            <input value={f.q} placeholder="e.g. cybersecurity, cloud…" onChange={e=>sf("q",e.target.value)} onKeyDown={e=>e.key==="Enter"&&doSearch()}/>
+            <input value={f.q} placeholder="e.g. construction management…" onChange={e=>sf("q",e.target.value)} onKeyDown={e=>e.key==="Enter"&&doSearch()}/>
           </div>
           <div>
             <label>NAICS code</label>
-            <input value={f.ncode} placeholder="e.g. 541512" onChange={e=>sf("ncode",e.target.value)} onKeyDown={e=>e.key==="Enter"&&doSearch()}/>
+            <input value={f.ncode} placeholder="e.g. 236220" onChange={e=>sf("ncode",e.target.value)} onKeyDown={e=>e.key==="Enter"&&doSearch()}/>
           </div>
           <div>
             <label>Opportunity type</label>
@@ -222,9 +255,16 @@ function App() {
 
       {!loading&&results?.length>0&&(
         <>
-          <div className="result-meta">
-            <span><strong>{total.toLocaleString()}</strong> opportunities · showing {page*PER_PAGE+1}–{Math.min((page+1)*PER_PAGE,total)}</span>
-            <span>Page {page+1} of {totalPages}</span>
+          <div className="result-bar">
+            <span style={{fontSize:12,color:"#888"}}>
+              <strong style={{color:"#1a1a1a"}}>{total.toLocaleString()}</strong> opportunities · showing {page*PER_PAGE+1}–{Math.min((page+1)*PER_PAGE,total)}
+            </span>
+            <div style={{display:"flex",alignItems:"center",gap:6}}>
+              <i className="ti ti-arrows-sort" style={{fontSize:13,color:"#888"}}/>
+              <select value={sortKey} onChange={e=>setSortKey(e.target.value)} style={{width:"auto",fontSize:12,padding:"5px 8px"}}>
+                {SORT_OPTIONS.map(o=><option key={o.v} value={o.v}>{o.l}</option>)}
+              </select>
+            </div>
           </div>
           {results.map((o,i)=><OppCard key={o.noticeId||i} opp={o}/>)}
           {totalPages>1&&<Pages page={page} total={totalPages} onPage={onPage}/>}
